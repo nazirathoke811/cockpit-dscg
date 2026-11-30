@@ -137,6 +137,6 @@ details summary{cursor:pointer;margin-bottom:8px}
 .planue{display:flex;gap:8px;align-items:center;margin:12px 0 6px;font-weight:700}.planue .muted{font-weight:500}
 .blk.done{opacity:.55}.blk.done b{text-decoration:line-through}
 .pue{border-top:1px solid var(--line);padding-top:6px;margin-top:8px}
-.prow{display:grid;grid-template-columns:minmax(0,1fr) 190px 96px auto;gap:6px;align-items:center;margin-bottom:6px}.prow select,.prow input{min-height:36px;padding:6px 8px;font-size:14px}
-.sheet{width:min(820px,100%)}
-@media(max-width:700px){.prow{grid-template-columns:minmax(0,1fr) 96px}.prow select[data-f=topicId]{grid-column:1/-1}}
+.prow{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) 170px 96px auto;gap:6px;align-items:center;margin-bottom:6px}.prow select,.prow input{min-height:36px;padding:6px 8px;font-size:14px}
+.sheet{width:min(1000px,100%)}
+@media(max-width:900px){.prow{grid-template-columns:minmax(0,1fr) 96px;padding-bottom:8px;border-bottom:1px dashed var(--line)}.prow input[data-f=text],.prow select[data-f=topicId]{grid-column:1/-1}}
