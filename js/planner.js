@@ -133,7 +133,7 @@ export function buildPlan(opts = {}) {
       for (const it of manual) {
         if (it.done) continue;
         const h = it.minutes / 60;
-        day.blocks.push({ ue: it.ue, topicId: it.topicId, hours: h, type: it.type, planId: it.id });
+        day.blocks.push({ ue: it.ue, topicId: it.topicId || null, label: it.text || '', hours: h, type: it.type, planId: it.id });
         const q = queue[it.ue] || []; const qi = q.find(x => x.id === it.topicId);
         if (qi) { const d = Math.min(qi.left, h); qi.left -= d; alloc[it.ue] += d; if (qi.left <= 0.01) q.splice(q.indexOf(qi), 1); }
       }
@@ -240,5 +240,10 @@ export function ueAvancement(ueId) {
   const w = ts.reduce((a, t) => a + topicTarget(t), 0);
   const v = ts.reduce((a, t) => a + topicTarget(t) * stepProgress(t), 0);
   return w ? v / w : 0;
+}
+export function blockLabel(b) {
+  const tp = b.topicId ? TOPIC_BY_ID[b.topicId] : null;
+  if (b.label) return b.label;
+  return tp ? `${tp.num} ${tp.title}` : 'Séance libre';
 }
 export { TOPIC_BY_ID };

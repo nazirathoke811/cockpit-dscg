@@ -1,6 +1,6 @@
 import { UES, UE_BY_ID, TOPIC_BY_ID } from '../programme.js';
 import { state, uiGet, uiSet, sessionsAll } from '../store.js';
-import { buildPlan, today, addDays, mondayOf, fmtDate, fmtH, dayShort, diffDays, parse } from '../planner.js';
+import { blockLabel, buildPlan, today, addDays, mondayOf, fmtDate, fmtH, dayShort, diffDays, parse } from '../planner.js';
 import { esc, bar } from '../ui.js';
 import { startTimerModal } from '../timer.js';
 
@@ -49,7 +49,7 @@ export function render(root) {
           ${d && d.cnam ? d.cnam.map(c => `<div class="ev cnam"><span class="num">${c.start}–${c.end}</span> ${esc(c.code || 'CNAM')}${c.ue ? ` <span class="dot ${c.ue}"></span>` : ''}</div>`).join('') : ''}
           ${!d ? ((done[k] || []).map(x => `<div class="ev blk ${x.ue} doneev"><span class="num">${fmtH(x.minutes / 60)}</span> ${esc(x.topicId ? TOPIC_BY_ID[x.topicId].num + ' ' + TOPIC_BY_ID[x.topicId].title : x.note || 'Séance')}</div>`).join('') || '<p class="muted small">Aucune séance enregistrée.</p>') : ''}
           ${d && d.review ? `<div class="ev rev">Révisions <span class="num">${fmtH(d.review)}</span></div>` : ''}
-          ${d ? d.blocks.map(b => { const tp = TOPIC_BY_ID[b.topicId]; return `<button class="ev blk ${b.ue}" data-go="${b.topicId}" title="Lancer : ${esc(tp.title)}"><span class="num">${fmtH(b.hours)}</span> ${esc(tp.num)} ${esc(tp.title)}</button>`; }).join('') : ''}
+          ${d ? d.blocks.map(b => b.topicId && !b.label ? `<button class="ev blk ${b.ue}" data-go="${b.topicId}" title="Lancer"><span class="num">${fmtH(b.hours)}</span> ${esc(blockLabel(b))}</button>` : `<div class="ev blk ${b.ue}"><span class="num">${fmtH(b.hours)}</span> ${esc(blockLabel(b))}</div>`).join('') : ''}
           ${d && d.phase2 ? `<div class="ev p2">${esc(d.phase2.label)}</div>` : ''}
         </div>`; }).join('')}
     </div>

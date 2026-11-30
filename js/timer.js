@@ -84,10 +84,11 @@ export function renderTimer() {
     clearInterval(tick); tick = null;
     return;
   }
-  const t = TOPIC_BY_ID[tm.topicId];
+  const t = tm.topicId ? TOPIC_BY_ID[tm.topicId] : null;
+  const lbl = t ? `${t.num} · ${TYPE_LABEL[tm.type]}` : (tm.text || 'Séance libre');
   el.innerHTML = `<div class="tmr ${tm.running ? 'on' : ''}">
-    <span class="dot ${t.ue}"></span>
-    <span class="tm-topic" title="${esc(t.title)}">${esc(t.num)} · ${esc(TYPE_LABEL[tm.type])}</span>
+    <span class="dot ${t ? t.ue : tm.ue}"></span>
+    <span class="tm-topic" title="${esc(tm.text || (t ? t.title : ''))}">${esc(lbl)}</span>
     <b id="tClock" class="num">${fmt(tm.mode === 'pomo' ? pomoLeft(tm) : elapsed(tm))}</b>
     ${tm.mode === 'pomo' ? `<span class="tag">${tm.phase === 'work' ? 'Focus' : 'Pause'} ${tm.cycle}</span>` : ''}
     <button class="btn sm" id="tPause">${tm.running ? 'Pause' : 'Reprendre'}</button>
@@ -127,10 +128,17 @@ export function startTimerModal(preset = {}) {
     const f = root.querySelector('#tf');
     f.onsubmit = e => {
       e.preventDefault();
-      timerSet({ planItem: preset.planItem && preset.topicId === f.topicId.value ? preset.planItem : null, topicId: f.topicId.value, type: f.type.value, mode: f.mode.value, running: true, startedAt: Date.now(), acc: 0, began: Date.now(), phase: 'work', cycle: 1, dur: P.work * 60000, work: 0 });
+      timerSet({ note: preset.note || '', planItem: preset.planItem && preset.topicId === f.topicId.value ? preset.planItem : null, topicId: f.topicId.value, type: f.type.value, mode: f.mode.value, running: true, startedAt: Date.now(), acc: 0, began: Date.now(), phase: 'work', cycle: 1, dur: P.work * 60000, work: 0 });
       close(); renderTimer();
     };
   });
+}
+
+export function startFreeTimer({ ue, text, type, planItem }) {
+  if (timerGet()) { toast('Une séance est déjà en cours'); return; }
+  const P = state.settings.pomodoro;
+  timerSet({ topicId: null, ue, text, planItem, type, mode: 'pomo', running: true, startedAt: Date.now(), acc: 0, began: Date.now(), phase: 'work', cycle: 1, dur: P.work * 60000, work: 0 });
+  renderTimer(); toast('Chrono lancé (Pomodoro)');
 }
 
 function stopTimer() {
@@ -139,6 +147,13 @@ function stopTimer() {
   const minutes = Math.max(1, Math.round(ms / 60000));
   const b = new Date(x.began);
   timerSet(null); renderTimer();
-  logSessionModal({ topicId: x.topicId, type: x.type, minutes, fromTimer: true, date: today(), start: `${pad(b.getHours())}:${pad(b.getMinutes())}` },
+  if (!x.topicId) {
+    addSession({ id: uid(), date: today(), start: `${pad(b.getHours())}:${pad(b.getMinutes())}`, minutes, type: x.type, ue: x.ue, topicId: null, quality: null, note: x.text || '' });
+    if (x.planItem) markPlanDone(x.planItem.date, x.planItem.id);
+    toast(`Séance enregistrée : ${minutes} min`);
+    window.dispatchEvent(new Event('refresh'));
+    return;
+  }
+  logSessionModal({ topicId: x.topicId, type: x.type, minutes, note: x.note || '', fromTimer: true, date: today(), start: `${pad(b.getHours())}:${pad(b.getMinutes())}` },
     x.planItem ? () => markPlanDone(x.planItem.date, x.planItem.id) : null);
 }
