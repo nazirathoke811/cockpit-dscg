@@ -1,5 +1,5 @@
 import { UES, TOPIC_BY_ID, STEPS } from './programme.js';
-import { state, addSession, prog, saveProgress, uid, timerGet, timerSet } from './store.js';
+import { state, addSession, prog, saveProgress, uid, timerGet, timerSet, markPlanDone } from './store.js';
 import { today, nextReview, pad, topicActive } from './planner.js';
 import { esc, modal, toast, opt, $ } from './ui.js';
 
@@ -127,7 +127,7 @@ export function startTimerModal(preset = {}) {
     const f = root.querySelector('#tf');
     f.onsubmit = e => {
       e.preventDefault();
-      timerSet({ topicId: f.topicId.value, type: f.type.value, mode: f.mode.value, running: true, startedAt: Date.now(), acc: 0, began: Date.now(), phase: 'work', cycle: 1, dur: P.work * 60000, work: 0 });
+      timerSet({ planItem: preset.planItem && preset.topicId === f.topicId.value ? preset.planItem : null, topicId: f.topicId.value, type: f.type.value, mode: f.mode.value, running: true, startedAt: Date.now(), acc: 0, began: Date.now(), phase: 'work', cycle: 1, dur: P.work * 60000, work: 0 });
       close(); renderTimer();
     };
   });
@@ -139,5 +139,6 @@ function stopTimer() {
   const minutes = Math.max(1, Math.round(ms / 60000));
   const b = new Date(x.began);
   timerSet(null); renderTimer();
-  logSessionModal({ topicId: x.topicId, type: x.type, minutes, fromTimer: true, date: today(), start: `${pad(b.getHours())}:${pad(b.getMinutes())}` });
+  logSessionModal({ topicId: x.topicId, type: x.type, minutes, fromTimer: true, date: today(), start: `${pad(b.getHours())}:${pad(b.getMinutes())}` },
+    x.planItem ? () => markPlanDone(x.planItem.date, x.planItem.id) : null);
 }

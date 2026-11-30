@@ -126,7 +126,21 @@ export function buildPlan(opts = {}) {
     const cap = capacityFor(k);
     const phase = k <= end ? 1 : 2;
     const day = { key: k, cap: cap.h, why: cap.why, cnam: cnamOn(k), blocks: [], review: 0, phase };
-    if (cap.h > 0) {
+    const manual = opts.ignoreManual ? null : (state.dayplan || {})[k];
+    if (manual && manual.length) {
+      // plan du jour composé à la main : il remplace la proposition automatique
+      day.manual = true;
+      for (const it of manual) {
+        if (it.done) continue;
+        const h = it.minutes / 60;
+        day.blocks.push({ ue: it.ue, topicId: it.topicId, hours: h, type: it.type, planId: it.id });
+        const q = queue[it.ue] || []; const qi = q.find(x => x.id === it.topicId);
+        if (qi) { const d = Math.min(qi.left, h); qi.left -= d; alloc[it.ue] += d; if (qi.left <= 0.01) q.splice(q.indexOf(qi), 1); }
+      }
+      if (phase === 1) capTotal += day.blocks.reduce((a, b) => a + b.hours, 0);
+      if (!finish && UES.every(u => ueLeft(u.id) <= 0.01)) finish = k;
+      if (k === end) uncoveredAtDeadline = UES.reduce((a, u) => a + ueLeft(u.id), 0);
+    } else if (cap.h > 0) {
       let reviewH = cap.h * s.reviewShare;
       if (k === start) reviewH = Math.min(cap.h * 0.5, Math.max(reviewH, reviewDueToday * 0.2));
       day.review = Math.round(reviewH * 4) / 4;

@@ -1,8 +1,8 @@
 import { UE_BY_ID, TOPIC_BY_ID, TOPICS } from '../programme.js';
-import { state, prog, saveProgress, sync, getConfig } from '../store.js';
-import { today, fmtDate, fmtH, buildPlan, dueReviews, dueCards, streak, weekStats, missedLast7, neglected, weak, diffDays, nextReview, cnamOn, addDays, topicActive, dayShort } from '../planner.js';
-import { esc, ring, bar, modal, toast } from '../ui.js';
-import { startTimerModal, logSessionModal, masteryOptions } from '../timer.js';
+import { state, prog, saveProgress, sync, getConfig, setDayPlan, markPlanDone, uid } from '../store.js';
+import { today, fmtDate, fmtH, buildPlan, dueReviews, dueCards, streak, weekStats, missedLast7, neglected, weak, diffDays, nextReview, cnamOn, addDays, topicActive, dayShort, capacityFor, topicDone } from '../planner.js';
+import { esc, ring, bar, modal, toast, opt, confirmBox } from '../ui.js';
+import { startTimerModal, logSessionModal, masteryOptions, topicOptions, TYPES, TYPE_LABEL } from '../timer.js';
 
 export function render(root) {
   const s = state.settings; const t = today();
@@ -18,12 +18,15 @@ export function render(root) {
   const wk_ = weak().slice(0, 4);
   const jExam = diffDays(t, s.examDate); const jDead = diffDays(t, s.deadline);
   const cnam = cnamOn(t);
+  const manual = (state.dayplan[t] || []).length ? state.dayplan[t] : null;
+  const totalH = manual ? manual.reduce((a, x) => a + x.minutes, 0) / 60 : 0;
+  const doneH = manual ? manual.filter(x => x.done).reduce((a, x) => a + x.minutes, 0) / 60 : 0;
 
   root.innerHTML = `
   <section class="hero">
     <div>
       <p class="eyebrow">${esc(fmtDate(t, { year: true }))}</p>
-      <h1>${day && day.blocks.length ? `Aujourd'hui : ${fmtH(day.cap)} de travail prévu` : cnam ? 'Journée CNAM' : 'Pas de séance planifiée aujourd\'hui'}</h1>
+      <h1>${manual ? `Aujourd'hui : ${fmtH(totalH)} au programme` : day && day.blocks.length ? `Aujourd'hui : ${fmtH(day.cap)} de travail prévu` : cnam ? 'Journée CNAM' : 'Pas de séance planifiée aujourd\'hui'}</h1>
       <p class="lead">${jDead >= 0 ? `Programme à boucler dans <b>${jDead} jours</b> (${esc(fmtDate(s.deadline, { noDay: true }))}).` : 'Phase annales et examens blancs.'} Épreuves dans <b>${jExam} jours</b>.</p>
     </div>
     <div class="kpis">
@@ -44,15 +47,23 @@ export function render(root) {
         <button class="btn" id="cnamSeen">Noter ce qui a été vu en cours</button>
       </article>` : ''}
 
-      <article class="card">
-        <header><h2>Séance du jour</h2><span class="muted small">${day ? esc(day.why || '') : ''}</span></header>
-        ${day && (day.blocks.length || day.review) ? `
-        <ol class="blocks">
-          ${day.review ? `<li class="blk rev"><div><b>Révisions espacées</b><span class="muted">${reviews.length} thème${reviews.length > 1 ? 's' : ''} · ${cards.length} flashcard${cards.length > 1 ? 's' : ''}</span></div><span class="num">${fmtH(day.review)}</span><a class="btn sm" href="#revisions">Réviser</a></li>` : ''}
+      <article class="card" id="dayCard">
+        <header><h2>${manual ? 'Mon plan du jour' : 'Séance du jour'}</h2>
+          <span class="row wrap">${manual
+            ? `<span class="muted small num">${fmtH(doneH)} faites sur ${fmtH(totalH)}</span><button class="btn sm" id="editPlan">Modifier</button><button class="btn sm ghost" id="autoPlan">Revenir au planning auto</button>`
+            : `<span class="muted small">${day ? esc(day.why || '') : ''}</span><button class="btn sm" id="editPlan">Composer mon plan</button>`}</span></header>
+        ${(reviews.length || cards.length) ? `<ol class="blocks"><li class="blk rev"><div><b>Révisions espacées</b><span class="muted">${reviews.length} thème${reviews.length > 1 ? 's' : ''} · ${cards.length} flashcard${cards.length > 1 ? 's' : ''}</span></div><span class="num">${day && day.review ? fmtH(day.review) : ''}</span><a class="btn sm" href="#revisions">Réviser</a></li></ol>` : ''}
+        ${manual ? ['UE1', 'UE2', 'UE4'].map(u => { const its = manual.filter(x => x.ue === u); if (!its.length) return '';
+            return `<p class="planue"><span class="dot ${u}"></span>${esc(UE_BY_ID[u].code)} · ${esc(UE_BY_ID[u].short)} <span class="muted num">${fmtH(its.reduce((a, x) => a + x.minutes, 0) / 60)}</span></p>
+            <ol class="blocks">${its.map(it => { const tp = TOPIC_BY_ID[it.topicId];
+              return `<li class="blk ${it.done ? 'done' : ''}"><span class="dot ${u}"></span><div><b>${esc(tp.num)} ${esc(tp.title)}</b><span class="muted">${esc(TYPE_LABEL[it.type] || it.type)}</span></div><span class="num">${fmtH(it.minutes / 60)}</span>
+              <span class="row">${it.done ? `<span class="tag">Fait</span><button class="btn sm ghost" data-pundo="${it.id}">Annuler</button>` : `<button class="btn sm primary" data-pstart="${it.id}">Lancer</button><button class="btn sm ghost" data-plog="${it.id}">Fait</button>`}</span></li>`; }).join('')}</ol>`; }).join('')
+        : day && day.blocks.length ? `<ol class="blocks">
           ${day.blocks.map((b, i) => { const tp = TOPIC_BY_ID[b.topicId]; const p = state.progress[b.topicId]; const next = nextStep(p);
             return `<li class="blk"><span class="dot ${b.ue}"></span><div><b>${esc(tp.num)} ${esc(tp.title)}</b><span class="muted">${esc(UE_BY_ID[b.ue].code)} · ${esc(next.label)}</span></div><span class="num">${fmtH(b.hours)}</span>
             <span class="row"><button class="btn sm primary" data-start="${i}">Lancer</button><button class="btn sm ghost" data-log="${i}">Saisir</button></span></li>`; }).join('')}
-        </ol>` : day && day.phase2 ? `<p>${esc(day.phase2.label)}</p>` : `<p class="muted">Aucun créneau aujourd'hui${day && day.why ? ' (' + esc(day.why) + ')' : ''}. Tu peux quand même lancer une séance avec le bouton en haut.</p>`}
+        </ol>` : day && day.phase2 ? `<p>${esc(day.phase2.label)}</p>` : `<p class="muted">Aucun créneau prévu aujourd'hui${day && day.why ? ' (' + esc(day.why) + ')' : ''}. Tu peux composer ton plan ou lancer une séance avec le bouton en haut.</p>`}
+        ${manual && doneH >= totalH && totalH > 0 ? '<p class="note small">Plan du jour terminé. Bravo !</p>' : ''}
         ${plan.uncovered > 0.5 ? `<p class="note warn small">${fmtH(plan.uncovered)} de programme ne tiennent pas avant le ${esc(fmtDate(s.deadline, { noDay: true }))} avec tes créneaux actuels. Voir Planning.</p>` : ''}
       </article>
 
@@ -87,6 +98,12 @@ export function render(root) {
 
   root.querySelectorAll('[data-start]').forEach(b => b.onclick = () => { const bl = day.blocks[+b.dataset.start]; startTimerModal({ topicId: bl.topicId, type: nextStep(state.progress[bl.topicId]).id }); });
   root.querySelectorAll('[data-log]').forEach(b => b.onclick = () => { const bl = day.blocks[+b.dataset.log]; logSessionModal({ topicId: bl.topicId, minutes: Math.round(bl.hours * 60), type: nextStep(state.progress[bl.topicId]).id }); });
+  const findIt = id => (state.dayplan[t] || []).find(x => x.id === id);
+  root.querySelector('#editPlan').onclick = () => planEditor(t, manual ? structuredClone(manual) : null);
+  const ap = root.querySelector('#autoPlan'); if (ap) ap.onclick = () => confirmBox('Supprimer ton plan du jour et revenir à la proposition automatique ?', () => { setDayPlan(t, null); window.dispatchEvent(new Event('refresh')); }, 'Revenir au planning auto');
+  root.querySelectorAll('[data-pstart]').forEach(b => b.onclick = () => { const it = findIt(b.dataset.pstart); startTimerModal({ topicId: it.topicId, type: it.type, planItem: { date: t, id: it.id } }); });
+  root.querySelectorAll('[data-plog]').forEach(b => b.onclick = () => { const it = findIt(b.dataset.plog); logSessionModal({ topicId: it.topicId, type: it.type, minutes: it.minutes }, () => markPlanDone(t, it.id)); });
+  root.querySelectorAll('[data-pundo]').forEach(b => b.onclick = () => { markPlanDone(t, b.dataset.pundo, false); window.dispatchEvent(new Event('refresh')); });
   root.querySelectorAll('[data-rev]').forEach(b => b.onclick = () => reviewModal(b.dataset.rev));
   const cs = root.querySelector('#cnamSeen'); if (cs) cs.onclick = () => cnamSeenModal(cnam);
 }
@@ -133,6 +150,52 @@ function cnamSeenModal(slots) {
       const ids = [...e.target.querySelectorAll('input[name=t]:checked')].map(i => i.value);
       ids.forEach(id => { const p = prog(id); p.cnam = today(); if (!p.review) p.review = nextReview(null, 3); if (!p.last) p.last = today(); });
       saveProgress(); close(); toast(`${ids.length} thème(s) marqué(s) : révision J+1 programmée`);
+      window.dispatchEvent(new Event('refresh'));
+    };
+  });
+}
+
+// ---------- Mon plan du jour : composition matière par matière ----------
+const PLAN_UES = ['UE1', 'UE2', 'UE4'];
+function firstOpenTopic(ue) { return TOPICS.find(x => x.ue === ue && topicActive(x) && !topicDone(x)) || TOPICS.find(x => x.ue === ue && topicActive(x)); }
+
+function planEditor(t, items) {
+  if (!items) {
+    const auto = buildPlan({ ignoreManual: true, until: t }).days[t];
+    items = (auto ? auto.blocks : []).map(b => ({ id: uid(), ue: b.ue, topicId: b.topicId, type: nextStep(state.progress[b.topicId]).id, minutes: Math.max(5, Math.round(b.hours * 60 / 5) * 5), done: false }));
+  }
+  const cap = capacityFor(t).h;
+  const row = (it, i) => `<div class="prow" data-i="${i}">
+      <select data-f="topicId" aria-label="Thème">${topicOptions(it.topicId, it.ue)}</select>
+      <select data-f="type" aria-label="Activité">${TYPES.filter(([v]) => v !== 'examen').map(([v, l]) => opt(v, l, it.type)).join('')}</select>
+      <label class="inl"><input type="number" data-f="minutes" min="5" max="600" step="5" value="${it.minutes}" aria-label="Durée en minutes"> min</label>
+      <button type="button" class="btn sm ghost" data-rm="${i}" ${it.done ? 'title="Déjà fait"' : ''}>Retirer</button>
+    </div>`;
+  modal(`<h3>Mon plan du jour · ${esc(fmtDate(t))}</h3>
+    <p class="muted small">Créneau prévu aujourd'hui : ${fmtH(cap)}${capacityFor(t).why ? ' (' + esc(capacityFor(t).why) + ')' : ''}. ${items.length ? 'Pré-rempli avec la proposition automatique : ajuste librement.' : ''} Ce que tu ne feras pas sera reporté sur les jours suivants.</p>
+    <form id="pf">
+      ${PLAN_UES.map(u => `<section class="pue"><p class="planue"><span class="dot ${u}"></span>${esc(UE_BY_ID[u].code)} · ${esc(UE_BY_ID[u].short)} <span class="muted num" data-sub="${u}"></span></p>
+        ${items.map((it, i) => it.ue === u ? row(it, i) : '').join('')}
+        <button type="button" class="btn sm ghost" data-add="${u}">+ Ajouter un thème en ${esc(UE_BY_ID[u].code)}</button></section>`).join('')}
+      <p class="err" id="perr" hidden></p>
+      <div class="row between" style="margin-top:14px"><b class="num" id="ptot"></b><span class="row"><button type="button" class="btn ghost" data-close>Annuler</button><button class="btn primary">Enregistrer mon plan</button></span></div>
+    </form>`, (root, close) => {
+    const f = root.querySelector('#pf');
+    const read = () => root.querySelectorAll('.prow').forEach(r => { const it = items[+r.dataset.i]; r.querySelectorAll('[data-f]').forEach(el => { it[el.dataset.f] = el.dataset.f === 'minutes' ? Number(el.value) || 0 : el.value; }); });
+    const totals = () => {
+      read();
+      const tot = items.reduce((a, x) => a + x.minutes, 0) / 60;
+      PLAN_UES.forEach(u => { const h = items.filter(x => x.ue === u).reduce((a, x) => a + x.minutes, 0) / 60; root.querySelector(`[data-sub="${u}"]`).textContent = h ? fmtH(h) : ''; });
+      const el = root.querySelector('#ptot'); el.textContent = `Total ${fmtH(tot)} / ${fmtH(cap)} prévues`; el.className = 'num ' + (tot > cap + 0.01 ? 'koc' : '');
+    };
+    f.addEventListener('input', totals); f.addEventListener('change', totals); totals();
+    root.querySelectorAll('[data-add]').forEach(b => b.onclick = () => { read(); const u = b.dataset.add; const tp = firstOpenTopic(u); items.push({ id: uid(), ue: u, topicId: tp.id, type: nextStep(state.progress[tp.id]).id, minutes: 60, done: false }); planEditor(t, items); });
+    root.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { read(); items.splice(+b.dataset.rm, 1); planEditor(t, items); });
+    f.onsubmit = e => {
+      e.preventDefault(); read();
+      if (items.some(x => !(x.minutes > 0))) { const er = root.querySelector('#perr'); er.hidden = false; er.textContent = 'Indique une durée pour chaque thème.'; return; }
+      setDayPlan(t, items.map(x => ({ ...x, ue: TOPIC_BY_ID[x.topicId].ue })));
+      close(); toast(items.length ? 'Plan du jour enregistré' : 'Plan du jour vidé : retour au planning automatique');
       window.dispatchEvent(new Event('refresh'));
     };
   });

@@ -37,6 +37,7 @@ export const state = {
   exams: [],
   sessions: {},
   notes: {},
+  dayplan: {},
 };
 
 export const sync = { mode: 'local', status: 'idle', uid: null, email: null, message: 'Sauvegarde dans ce navigateur', lastSync: null };
@@ -68,6 +69,7 @@ function bodyFor(key) {
   if (key === 'exams') return { items: state.exams };
   if (key.startsWith('sessions_')) return { items: state.sessions[key.slice(9)] || [] };
   if (key.startsWith('note_')) return state.notes[key.slice(5)] || { md: '', links: [] };
+  if (key === 'dayplan') return { map: state.dayplan };
   return null;
 }
 
@@ -80,6 +82,7 @@ function applyDoc(key, body) {
   else if (key === 'exams') state.exams = structuredClone(body.items || []);
   else if (key.startsWith('sessions_')) state.sessions[key.slice(9)] = structuredClone(body.items || []);
   else if (key.startsWith('note_')) state.notes[key.slice(5)] = structuredClone(body);
+  else if (key === 'dayplan') state.dayplan = structuredClone(body.map || {});
 }
 
 function mergeSettings(b) {
@@ -252,6 +255,17 @@ export function saveProgress() { save('progress'); }
 export function saveSettings() { save('settings'); }
 export function saveCards(ue) { save('cards_' + ue); }
 export function saveNote(topicId) { save('note_' + topicId); }
+export function setDayPlan(date, items) {
+  if (items && items.length) state.dayplan[date] = items; else delete state.dayplan[date];
+  // on ne garde que les 60 derniers jours
+  const limit = new Date(Date.now() - 60 * 86400000).toISOString().slice(0, 10);
+  for (const k of Object.keys(state.dayplan)) if (k < limit) delete state.dayplan[k];
+  save('dayplan');
+}
+export function markPlanDone(date, id, done = true) {
+  const it = (state.dayplan[date] || []).find(x => x.id === id);
+  if (it) { it.done = done; save('dayplan'); }
+}
 
 export function uid() { return Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4); }
 
@@ -269,10 +283,11 @@ export function importAll(text) {
   state.exams = d.exams || [];
   state.sessions = d.sessions || {};
   state.notes = d.notes || {};
+  state.dayplan = d.dayplan || {};
   allKeys().forEach(save);
 }
 export function allKeys() {
-  return ['settings', 'progress', 'errors', 'exams',
+  return ['settings', 'progress', 'errors', 'exams', 'dayplan',
     ...Object.keys(state.cards).map(u => 'cards_' + u),
     ...Object.keys(state.sessions).map(m => 'sessions_' + m),
     ...Object.keys(state.notes).map(t => 'note_' + t)];
